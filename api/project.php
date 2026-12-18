@@ -64,6 +64,6 @@ $response = new JsonResponse($data);
 $response->headers->set('Access-Control-Allow-Origin', '*');
 $response->headers->set('Cache-Control', 'public, max-age=600');
 $timestamp = time();
-$response->setLastModified(new \DateTime(gmdate(\DateTimeInterface::RFC7231, $timestamp)));
+$response->setLastModified(new \DateTimeImmutable('@' . $timestamp));
 $response->setEtag((string) $timestamp);
 $response->send();
