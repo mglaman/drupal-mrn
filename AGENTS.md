@@ -193,13 +193,20 @@ npm run build    # Production build
      - Invalidates CloudFront distribution: `E2CL99C9FHPLRG`
    - Uses concurrency group: `app_build`
 
-3. **PR Testing**
-   - `api_pr.yml`: Runs PHPUnit tests on API changes
-   - `app_pr.yml`: Builds frontend to verify it compiles
+3. **PR Testing** (`.github/workflows/ci.yml`)
+   - Runs on every PR. The `API` and `App` jobs are required checks, so keep their names and don't add path filters
+   - `API`: PHPStan, PHPUnit (including `SmokeTest`, which runs the handlers against fixtures), and a Lambda package build
+   - `App`: Vitest, build, and a Playwright smoke test of the built site (`npm run test:e2e`)
+
+4. **Dependency updates** (`.github/dependabot.yml`, `.github/workflows/dependabot_auto_merge.yml`)
+   - Dependabot runs monthly. Minor and patch updates are grouped and merge themselves once CI passes; majors wait for review
+   - Merges use a GitHub App token, because merges made with `GITHUB_TOKEN` don't trigger the deploy workflows
+
+Both deploy workflows check the live site after deploying, and open an issue if the deploy fails.
 
 **Required Secrets:**
-- `AWS_ACCESS_KEY_ID`
-- `AWS_SECRET_ACCESS_KEY`
+- Actions: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
+- Dependabot: `MERGE_APP_CLIENT_ID`, `MERGE_APP_PRIVATE_KEY`
 
 ### Backend Deployment
 
