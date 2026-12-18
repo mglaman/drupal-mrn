@@ -1,0 +1,77 @@
+name: "CI"
+# No path filters: the jobs are required checks, and a required check that is
+# filtered out stays pending and blocks the merge.
+on:
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: read
+# Cancel the previous run when a PR gets a new push.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  # Branch protection and dependabot_auto_merge.yml refer to these job names.
+  api:
+    name: "API"
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ./api
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Install Node"
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "api/package-lock.json"
+      - name: "Install PHP"
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          coverage: "none"
+          php-version: "8.4"
+      - name: "npm"
+        run: "npm ci"
+      - name: "composer"
+        run: "composer install --no-interaction --no-progress"
+      - name: "phpstan"
+        run: "php vendor/bin/phpstan analyse --no-progress"
+      - name: "phpunit"
+        run: "php vendor/bin/phpunit"
+      # Builds the Lambda package without deploying, to exercise osls and Bref.
+      - name: "package"
+        env:
+          AWS_EC2_METADATA_DISABLED: "true"
+        run: "npx serverless package"
+  app:
+    name: "App"
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ./app
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Install Node"
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "app/package-lock.json"
+      - name: "npm install"
+        run: "npm ci"
+      - name: "npm test"
+        run: "npm test"
+      - name: "npm build"
+        run: "npm run build"
+      - name: "smoke test"
+        run: "npm run test:e2e"
