@@ -1,0 +1,51 @@
+name: "Dependabot auto-merge"
+on:
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  auto-merge:
+    name: "Enable auto-merge"
+    # Check the actor too, so a push by anyone else doesn't turn auto-merge on.
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 5
+    steps:
+      - name: "Read update type"
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      # Without required checks, "gh pr merge --auto" merges right away.
+      - name: "Confirm CI is required"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          required=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.protection.required_status_checks.contexts[]')
+          for check in API App; do
+            if ! grep -qx "$check" <<< "$required"; then
+              echo "::error::Make the \"$check\" check required on main before using auto-merge."
+              exit 1
+            fi
+          done
+      # Merges made with GITHUB_TOKEN don't start the deploy workflows. An App
+      # token does. These are Dependabot secrets, not Actions secrets.
+      - name: "Create App token"
+        id: app-token
+        if: steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.MERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          # Needed to merge updates to the actions in .github/workflows.
+          permission-workflows: write
+      - name: "Enable auto-merge"
+        if: steps.app-token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge "$PR_URL" --auto --squash --match-head-commit "$HEAD_SHA"

@@ -10,15 +10,17 @@ permissions:
   contents: read
 concurrency: app_build
 jobs:
-  build:
+  deploy:
     name: "Build & deploy"
     runs-on: "ubuntu-latest"
     steps:
       - name: "Checkout"
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: "Install Node"
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: "npm"
@@ -32,8 +34,11 @@ jobs:
       - name: "npm build"
         working-directory: ./app
         run: "npm run build"
+      - name: "smoke test"
+        working-directory: ./app
+        run: "npm run test:e2e"
       - name: "configure AWS"
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -50,3 +55,43 @@ jobs:
       - name: Invalidate CloudFront
         working-directory: ./app
         run: aws cloudfront create-invalidation --distribution-id E2CL99C9FHPLRG --paths "/*"
+      # The invalidation takes a moment, so wait for the new build to show up.
+      - name: "Live check"
+        working-directory: ./app
+        shell: bash
+        run: |
+          asset=$(grep --only-matching --extended-regexp 'assets/index-[^"]+\.js' dist/index.html)
+          for _ in {1..30}; do
+            html=$(curl --fail --silent --show-error --max-time 10 https://drupal-mrn.dev/ || true)
+            if [[ "$html" == *"$asset"* ]]; then
+              curl --fail --silent --show-error --max-time 10 --output /dev/null "https://drupal-mrn.dev/$asset"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::https://drupal-mrn.dev/ is not serving $asset"
+          exit 1
+  # GitHub only emails whoever started the run. For an auto-merged update that is
+  # the merge App, so open an issue instead.
+  report-failure:
+    name: "Report failure"
+    needs: deploy
+    if: failure()
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: "Open or update the issue"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: "App deploy failed"
+          BODY: "The deploy or its live check failed for ${{ github.sha }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          number=$(gh issue list --state open --limit 100 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY" --assignee "$GITHUB_REPOSITORY_OWNER"
+          fi
