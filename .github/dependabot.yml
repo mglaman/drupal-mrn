@@ -3,16 +3,52 @@ updates:
   - package-ecosystem: "composer"
     directory: "/api"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
+    # Applies to version updates only. Security updates are never delayed.
+    cooldown:
+      default-days: 5
+    # Major updates match no group, so each gets its own PR.
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
   - package-ecosystem: "npm"
     directory: "/api"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
+    # Applies to version updates only. Security updates are never delayed.
+    cooldown:
+      default-days: 5
+    # Major updates match no group, so each gets its own PR.
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
   - package-ecosystem: "npm"
     directory: "/app"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
+    # Applies to version updates only. Security updates are never delayed.
+    cooldown:
+      default-days: 5
+    # Major updates match no group, so each gets its own PR.
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
+    # Applies to version updates only. Security updates are never delayed.
+    cooldown:
+      default-days: 5
+    # Major updates match no group, so each gets its own PR.
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
