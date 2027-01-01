@@ -5,7 +5,7 @@
         "bref/bref": "^3.0",
         "caseyamcl/guzzle_retry_middleware": "^2.13",
         "guzzlehttp/guzzle": "^7.4",
-        "sentry/sentry": "^4.7",
+        "sentry/sentry": "^5.0",
         "symfony/http-foundation": "^8.1"
     },
     "config": {
